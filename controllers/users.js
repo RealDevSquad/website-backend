@@ -139,7 +139,7 @@ const getUsers = async (req, res) => {
     if (profileStatus) {
       const normalizedProfileStatus = String(profileStatus).trim().toUpperCase();
       try {
-        const users = await userQuery.fetchUserForKeyValue("profileStatus", normalizedProfileStatus);
+        const users = await dataAccess.fetchUsersForKeyValues("profileStatus", normalizedProfileStatus);
         return res.json({
           message: `Users with profile status ${normalizedProfileStatus} returned successfully!`,
           count: users.length,

@@ -184,7 +184,6 @@ describe("Authentication Middleware", function () {
       Sinon.stub(authService, "verifyAuthToken").throws({ name: "TokenExpiredError" });
       Sinon.stub(authService, "decodeAuthToken").returns({
         userId: "user123",
-        impersonatedUserId: "impUserId",
         iat: now - 10,
       });
       Sinon.stub(authService, "generateAuthToken").returns("newToken");
@@ -195,6 +194,26 @@ describe("Authentication Middleware", function () {
       expect(res.cookie.calledOnce).to.equal(true);
       expect(res.cookie.firstCall.args[1]).to.equal("newToken");
       expect(nextSpy.calledOnce).to.equal(true);
+    });
+
+    it("should not refresh an expired impersonation token", async function () {
+      req.cookies[config.get("userToken.cookieName")] = "expiredToken";
+      Sinon.stub(authService, "verifyAuthToken").throws({ name: "TokenExpiredError" });
+      Sinon.stub(authService, "decodeAuthToken").returns({
+        userId: "admin",
+        impersonatedUserId: "impUserId",
+        iat: Math.floor(Date.now() / 1000) - config.get("userToken.impersonationTtl") - 1,
+      });
+      const generateAuthTokenStub = Sinon.stub(authService, "generateAuthToken");
+      const retrieveUsersStub = Sinon.stub(dataAccess, "retrieveUsers");
+
+      await authMiddleware(req, res, nextSpy);
+
+      expect(res.boom.unauthorized.calledOnceWithExactly("Unauthenticated User")).to.equal(true);
+      expect(generateAuthTokenStub.notCalled).to.equal(true);
+      expect(retrieveUsersStub.notCalled).to.equal(true);
+      expect(res.cookie.notCalled).to.equal(true);
+      expect(nextSpy.notCalled).to.equal(true);
     });
   });
 });
