@@ -84,7 +84,10 @@ module.exports = async (req, res, next) => {
     if (err.name === "TokenExpiredError") {
       const refreshTtl = config.get("userToken.refreshTtl");
       const token = req.cookies[config.get("userToken.cookieName")];
-      const { userId, iat } = authService.decodeAuthToken(token);
+      const { userId, iat, impersonatedUserId } = authService.decodeAuthToken(token);
+      if (impersonatedUserId) {
+        return res.boom.unauthorized("Unauthenticated User");
+      }
       const newToken = authService.generateAuthToken({ userId });
       const rdsUiUrl = new URL(config.get("services.rdsUi.baseUrl"));
 

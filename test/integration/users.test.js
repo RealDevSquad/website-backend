@@ -995,6 +995,25 @@ describe("Users", function () {
         });
     });
 
+    it("Should omit sensitive fields from users filtered by profile status", async function () {
+      await userModel.doc(userId).update({
+        email: "private@example.com",
+        phone: "9999999999",
+        chaincode: "example-chaincode",
+      });
+
+      const res = await request.execute(app).get("/users?profileStatus=BLOCKED");
+
+      expect(res).to.have.status(200);
+      expect(res.body.users.some((user) => user.id === userId)).to.equal(true);
+
+      res.body.users.forEach((user) => {
+        expect(user).not.to.have.property("email");
+        expect(user).not.to.have.property("phone");
+        expect(user).not.to.have.property("chaincode");
+      });
+    });
+
     it("Should return empty array when no users with specified profile status", function (done) {
       request
         .execute(app)
