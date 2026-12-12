@@ -21,7 +21,19 @@ import {
 } from "../types/impersonationRequest";
 import { getPaginatedLink } from "../utils/helper";
 import { NextFunction } from "express";
+import { userData } from "../types/global";
 const logger = require("../utils/logger");
+
+/**
+ * Impersonation requests are raised by a superuser on behalf of one member, and
+ * they expose that member's reason for needing help. Only a superuser may browse
+ * every request; anyone else may only read the requests raised for themselves.
+ *
+ * @param {{ userData?: userData }} req - request carrying the authenticated user.
+ * @returns {boolean} true when the caller holds the SUPERUSER role.
+ */
+const isSuperUser = (req: { userData?: userData }): boolean =>
+  req.userData?.roles?.super_user === true;
 
 /**
  * Controller to handle creation of an impersonation request.
@@ -79,6 +91,10 @@ export const getImpersonationRequestByIdController = async (
       });
     }
 
+    if (!isSuperUser(req) && request.createdFor !== req.userData.id) {
+      return res.boom.forbidden(OPERATION_NOT_ALLOWED);
+    }
+
     return res.status(200).json({
       message: REQUEST_FETCHED_SUCCESSFULLY,
       data: request,
@@ -104,7 +120,11 @@ export const getImpersonationRequestsController = async (
   try {
     const { query } = req;
 
-    const requests = await getImpersonationRequests(query);
+    const filters = isSuperUser(req)
+      ? query
+      : { ...query, createdBy: undefined, createdFor: req.userData.id };
+
+    const requests = await getImpersonationRequests(filters);
     if (!requests || requests.allRequests.length === 0) {
       return res.status(204).send();
     }
