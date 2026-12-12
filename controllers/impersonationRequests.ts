@@ -120,6 +120,18 @@ export const getImpersonationRequestsController = async (
   try {
     const { query } = req;
 
+    // A member may filter by their own id and nobody else's. An explicit foreign
+    // createdFor is answered as "nothing for you" rather than silently rewritten
+    // to the caller's id, which would return the caller's own rows to a request
+    // that asked about someone else.
+    if (
+      !isSuperUser(req) &&
+      query.createdFor !== undefined &&
+      query.createdFor !== req.userData.id
+    ) {
+      return res.status(204).send();
+    }
+
     const filters = isSuperUser(req)
       ? query
       : { ...query, createdBy: undefined, createdFor: req.userData.id };
