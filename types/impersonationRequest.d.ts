@@ -106,10 +106,12 @@ export type PaginatedImpersonationRequests = {
 export type GetImpersonationRequestByIdRequest = Request & {
     dev:string;
     params: RequestParams;
+    userData: userData;
 }
 
 export type GetImpersonationControllerRequest = Request & {
-    query: ImpersonationRequestQuery
+    query: ImpersonationRequestQuery;
+    userData: userData;
 }
 
 export type CreateImpersonationRequestServiceBody={

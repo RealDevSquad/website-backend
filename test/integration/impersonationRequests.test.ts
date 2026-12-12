@@ -292,12 +292,19 @@ describe("Impersonation Requests", () => {
         createdBy: testSuperUserId,
         status: REQUEST_STATE.REJECTED
       });
+
+      await impersonationModel.createImpersonationRequest({
+        ...impersonationRequestsBodyData[0],
+        createdFor: testUserId1,
+        createdBy: testSuperUserId,
+        status: REQUEST_STATE.PENDING
+      });
     });
 
     it("should return 404 and 'Route not found' message when dev is false", function (done) {
       request.execute(app)
         .get("/impersonation/requests?dev=false")
-        .set("cookie", `${cookieName}=${authToken}`)
+        .set("cookie", `${cookieName}=${superUserToken}`)
         .end(function (err, res) {
             if (err) return done(err);
             expect(res.statusCode).to.equal(404);
@@ -309,7 +316,7 @@ describe("Impersonation Requests", () => {
     it("should return 404 and 'Route not found' message when dev is missing", function (done) {
       request.execute(app)
         .get("/impersonation/requests")
-        .set("cookie", `${cookieName}=${authToken}`)
+        .set("cookie", `${cookieName}=${superUserToken}`)
         .end(function (err, res) {
             if(err) return done(err);
             expect(res.statusCode).to.equal(404);
@@ -321,12 +328,12 @@ describe("Impersonation Requests", () => {
     it("should return all requests if dev flag is present", function (done) {
       request.execute(app)
         .get(requestsEndpoint)
-        .set("cookie", `${cookieName}=${authToken}`)
+        .set("cookie", `${cookieName}=${superUserToken}`)
         .end(function (err, res) {
           if (err) return done(err);
           expect(res).to.have.status(200);
           expect(res.body.data).to.be.an("array");
-          expect(res.body.data.length).to.be.equal(4);
+          expect(res.body.data.length).to.be.equal(5);
           expect(res.body.data[0]).to.include.all.keys(
             "id", "createdBy", "createdFor"
           );
@@ -335,10 +342,51 @@ describe("Impersonation Requests", () => {
     });
 
 
+    it("should list only the requests raised for a member who sends no filters", function (done) {
+      request.execute(app)
+        .get(requestsEndpoint)
+        .set("cookie", `${cookieName}=${authToken}`)
+        .end(function (err, res) {
+          if (err) return done(err);
+          expect(res).to.have.status(200);
+          expect(res.body.data).to.be.an("array");
+          expect(res.body.data.length).to.equal(1);
+          expect(res.body.data[0].createdFor).to.equal(testUserId1);
+          done();
+        });
+    });
+
+    it("should return only the requests raised for the caller when the caller is not a superuser", function (done) {
+      request.execute(app)
+        .get(`${requestsEndpoint}&createdFor=${testUserId2}`)
+        .set("cookie", `${cookieName}=${authToken}`)
+        .end(function (err, res) {
+          if (err) return done(err);
+          expect(res).to.have.status(204);
+          expect(res.body).to.deep.equal({});
+          done();
+        });
+    });
+
+    it("should let the target of a request read the request raised for them", function (done) {
+      const targetToken = authService.generateAuthToken({ userId: testUserId3 });
+      request.execute(app)
+        .get(`${requestsEndpoint}&createdFor=${testUserId3}`)
+        .set("cookie", `${cookieName}=${targetToken}`)
+        .end(function (err, res) {
+          if (err) return done(err);
+          expect(res).to.have.status(200);
+          expect(res.body.data).to.be.an("array");
+          expect(res.body.data.length).to.equal(1);
+          expect(res.body.data.every((r) => r.createdFor === testUserId3)).to.be.true;
+          done();
+        });
+    });
+
     it("should return all requests created by a specific user", function (done) {
       request.execute(app)
         .get(`${requestsEndpoint}&createdBy=${testSuperUserId}`)
-        .set("cookie", `${cookieName}=${authToken}`)
+        .set("cookie", `${cookieName}=${superUserToken}`)
         .end(function (err, res) {
           if (err) return done(err);
           expect(res).to.have.status(200);
@@ -351,7 +399,7 @@ describe("Impersonation Requests", () => {
     it("should return all requests created for a specific user", function (done) {
       request.execute(app)
         .get(`${requestsEndpoint}&createdFor=${testUserId2}`)
-        .set("cookie", `${cookieName}=${authToken}`)
+        .set("cookie", `${cookieName}=${superUserToken}`)
         .end(function (err, res) {
           if (err) return done(err);
           expect(res).to.have.status(200);
@@ -365,7 +413,7 @@ describe("Impersonation Requests", () => {
     it("should return 204 with no response body when no data found", function (done) {
       request.execute(app)
         .get(`${requestsEndpoint}&createdBy=testUserRandom`)
-        .set("cookie", `${cookieName}=${authToken}`)
+        .set("cookie", `${cookieName}=${superUserToken}`)
         .end(function (err, res) {
           if (err) return done(err);
           expect(res).to.have.status(204);
@@ -377,7 +425,7 @@ describe("Impersonation Requests", () => {
     it("should return requests filtered by status APPROVED", function (done) {
       request.execute(app)
         .get(`${requestsEndpoint}&status=APPROVED`)
-        .set("cookie", `${cookieName}=${authToken}`)
+        .set("cookie", `${cookieName}=${superUserToken}`)
         .end(function (err, res) {
           if (err) return done(err);
           expect(res).to.have.status(200);
@@ -390,7 +438,7 @@ describe("Impersonation Requests", () => {
     it("should return error if invalid status is passed", function (done) {
       request.execute(app)
         .get(`${requestsEndpoint}&status=ACTIVE`)
-        .set("cookie", `${cookieName}=${authToken}`)
+        .set("cookie", `${cookieName}=${superUserToken}`)
         .end(function (err, res) {
           if (err) return done(err);
           expect(res).to.have.status(400);
@@ -403,7 +451,7 @@ describe("Impersonation Requests", () => {
     it("should return a next link when next param is provided", function (done) {
       request.execute(app)
         .get(`${requestsEndpoint}&size=2`)
-        .set("cookie", `${cookieName}=${authToken}`)
+        .set("cookie", `${cookieName}=${superUserToken}`)
         .end(function (err, res) {
           if (err) return done(err);
           expect(res).to.have.status(200);
@@ -420,7 +468,7 @@ describe("Impersonation Requests", () => {
     it("should return count property with the number of requests", function (done) {
       request.execute(app)
         .get(requestsEndpoint)
-        .set("cookie", `${cookieName}=${authToken}`)
+        .set("cookie", `${cookieName}=${superUserToken}`)
         .end(function (err, res) {
           if (err) return done(err);
           expect(res).to.have.status(200);
@@ -434,7 +482,7 @@ describe("Impersonation Requests", () => {
     it("should return the next page of results using next cursor", function (done) {
       request.execute(app)
         .get(`${requestsEndpoint}&size=2`)
-        .set("cookie", `${cookieName}=${authToken}`)
+        .set("cookie", `${cookieName}=${superUserToken}`)
         .end(function (err, res1) {
           if (err) return done(err);
           expect(res1).to.have.status(200);
@@ -446,7 +494,7 @@ describe("Impersonation Requests", () => {
 
           request.execute(app)
             .get(`${nextEndpoint}`)
-            .set("cookie", `${cookieName}=${authToken}`)
+            .set("cookie", `${cookieName}=${superUserToken}`)
             .end(function (err2, res2) {
               if (err2) return done(err2);
               expect(res2).to.have.status(200);
@@ -462,14 +510,14 @@ describe("Impersonation Requests", () => {
     it("should return the previous page of results using prev cursor", function (done) {
       request.execute(app)
         .get(`${requestsEndpoint}&size=2`)
-        .set("cookie", `${cookieName}=${authToken}`)
+        .set("cookie", `${cookieName}=${superUserToken}`)
         .end(function (err, res1) {
           if (err) return done(err);
           const nextEndpoint = res1.body.next;
 
           request.execute(app)
             .get(`${nextEndpoint}`)
-            .set("cookie", `${cookieName}=${authToken}`)
+            .set("cookie", `${cookieName}=${superUserToken}`)
             .end(function (err2, res2) {
               if (err2) return done(err2);
 
@@ -478,7 +526,7 @@ describe("Impersonation Requests", () => {
 
               request.execute(app)
                 .get(`${prevEndpoint}`)
-                .set("cookie", `${cookieName}=${authToken}`)
+                .set("cookie", `${cookieName}=${superUserToken}`)
                 .end(function (err3, res3) {
                   if (err3) return done(err3);
                   expect(res3).to.have.status(200);
@@ -494,7 +542,7 @@ describe("Impersonation Requests", () => {
      it("should return 404 and 'Route not found' message when dev is false", function (done) {
       request.execute(app)
         .get("/impersonation/requests/randomId?dev=false")
-        .set("cookie", `${cookieName}=${authToken}`)
+        .set("cookie", `${cookieName}=${superUserToken}`)
         .end(function (err, res) {
             if (err) return done(err);
             expect(res.statusCode).to.equal(404);
@@ -506,7 +554,7 @@ describe("Impersonation Requests", () => {
     it("should return 404 and 'Route not found' message when dev is missing", function (done) {
       request.execute(app)
         .get("/impersonation/requests/randomId")
-        .set("cookie", `${cookieName}=${authToken}`)
+        .set("cookie", `${cookieName}=${superUserToken}`)
         .end(function (err, res) {
             if(err) return done(err);
             expect(res.statusCode).to.equal(404);
@@ -518,7 +566,7 @@ describe("Impersonation Requests", () => {
     it("should return request by specific ID", function (done) {
       request.execute(app)
         .get(`/impersonation/requests/${unapprovedImpersonationRequest.id}?dev=true`)
-        .set("cookie", `${cookieName}=${authToken}`)
+        .set("cookie", `${cookieName}=${superUserToken}`)
         .end(function (err, res) {
           if (err) return done(err);
           expect(res).to.have.status(200);
@@ -528,10 +576,35 @@ describe("Impersonation Requests", () => {
         });
     });
     
+    it("should return 403 if a user other than the target reads the request", function (done) {
+      request.execute(app)
+        .get(`/impersonation/requests/${unapprovedImpersonationRequest.id}?dev=true`)
+        .set("cookie", `${cookieName}=${authToken}`)
+        .end(function (err, res) {
+          if (err) return done(err);
+          expect(res).to.have.status(403);
+          expect(res.body.message).to.equal(OPERATION_NOT_ALLOWED);
+          done();
+        });
+    });
+
+    it("should return the request to the user it was raised for", function (done) {
+      const targetToken = authService.generateAuthToken({ userId: testUserId3 });
+      request.execute(app)
+        .get(`/impersonation/requests/${approvedImpersonationRequest.id}?dev=true`)
+        .set("cookie", `${cookieName}=${targetToken}`)
+        .end(function (err, res) {
+          if (err) return done(err);
+          expect(res).to.have.status(200);
+          expect(res.body.data.id).to.equal(approvedImpersonationRequest.id);
+          done();
+        });
+    });
+
     it("should return 404 and 'Route not found' message when request ID is not found", function (done) {
       request.execute(app)
         .get(`/impersonation/requests/randomId?dev=true`)
-        .set("cookie", `${cookieName}=${authToken}`)
+        .set("cookie", `${cookieName}=${superUserToken}`)
         .end(function (err, res) {
             if(err) return done(err);
             expect(res.statusCode).to.equal(404);
@@ -543,7 +616,7 @@ describe("Impersonation Requests", () => {
     it("should return 400 and 'Bad Request' message when validator check fails", function (done) {
       request.execute(app)
         .get(`/impersonation/requests/4&8828**?dev=true`)
-        .set("cookie", `${cookieName}=${authToken}`)
+        .set("cookie", `${cookieName}=${superUserToken}`)
         .end(function (err, res) {
             if(err) return done(err);
             expect(res.statusCode).to.equal(400);
